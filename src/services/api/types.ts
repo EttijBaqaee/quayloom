@@ -46,6 +46,8 @@ export type ResponsesContext = {
     output: ResponsesContextItem[]
     /** 终态快照仅作本地证据，绝不回传或代替 canonical output。 */
     raw_output?: ResponsesContextItem[]
+    /** 严格验证的本地 reasoning ID 投影；重放时只还原该位置的上游原 ID，原证据不可省略。 */
+    item_id_aliases?: { output_index: number; original_id: string }[]
     tool_outputs?: ResponsesFunctionOutput[]
   }[]
 }

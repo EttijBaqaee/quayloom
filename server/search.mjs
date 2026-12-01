@@ -117,16 +117,20 @@ export function responsesSearch(provider, enabled, bad) {
     if (value.type === 'find') return {input:{action:'find_in_page',url:projection.url(value.url),pattern:projection.text(value.pattern)},results:[],comparison:{input:{action:'find_in_page',url:value.url,pattern:value.pattern}}};
     bad('Unsupported Responses web search action');
   };
-  const compatibleAction = (previous, current) => {
+  const compatibleAction = (previous, current, sourceAuthority = false) => {
     if (previous===undefined || current===undefined) return previous===current;
     const before=previous.comparison, after=current.comparison;
     if (JSON.stringify(before.input)!==JSON.stringify(after.input)) return false;
-    // An omitted optional sources field is unknown, unlike an explicitly empty
-    // array. Final may supply it, but cannot remove, replace, reorder or extend
-    // any already declared sources. Same-source optional metadata may only fill
-    // previously unknown values; explicit empty strings remain known values.
+    // Sources are optional include data, separate from action/query identity.
+    // Controlled relay compatibility: only a successful, closed item advancing
+    // from output_item.done to response.completed may adopt the final list.
+    // This is not a promise that arbitrary completed snapshots are equivalent.
+    // Never merge snapshots or discard an explicitly declared sources field.
     if (before.sources===undefined) return true;
-    if (!after.sources || before.sources.length!==after.sources.length) return false;
+    if (after.sources===undefined) return false;
+    if (sourceAuthority && before.input.action==='search') return true;
+    // Other terminal pairs retain strict source identity/order and known metadata.
+    if (before.sources.length!==after.sources.length) return false;
     return before.sources.every((source,n)=>{
       const next=after.sources[n];
       if (source.type!==next.type || (source.type==='api' ? source.name!==next.name : source.url!==next.url)) return false;
@@ -162,21 +166,26 @@ export function responsesSearch(provider, enabled, bad) {
     } catch { reason = 'comparison_other'; previousSources = currentSources = 'unavailable'; }
     return {schema:'responses-search-snapshot-v1',code:'completed_search_mismatch',reason,previousSources,currentSources};
   };
-  const check = (item, outputIndex, final) => {
+  const check = (item, outputIndex, phase) => {
     if (!enabled) bad('Responses returned search without an enabled native search request');
     if (!identity(item.id) || !index(outputIndex) || !Object.hasOwn(rank,item.status)) bad('Invalid Responses web search item');
     let state = calls.get(outputIndex);
+    if (!['added','done','final'].includes(phase) || (phase==='added' ? !!state : !state || state.phase!==(phase==='done' ? 'added' : 'done'))) bad('Invalid Responses search item lifecycle');
     if (!state) { state={id:item.id,status:item.status,progress:rank[item.status]}; calls.set(outputIndex,state); }
     if (state.id!==item.id || rank[item.status]<state.progress || (rank[state.status]===2 && item.status!==state.status)) bad('Responses search identity or status changed');
     state.status=item.status; state.progress=rank[item.status];
+    // Both snapshots undergo the same validation before any authority decision:
+    // a safe final list cannot excuse unsafe URLs or secrets in the done list.
     const current = item.action === undefined ? undefined : action(item.action);
-    if (final) {
+    if (phase!=='added') {
       if (!['completed','failed'].includes(item.status)) bad('Responses search did not finish');
       if (!current && item.status!=='failed') bad('Responses search is missing its action');
+      const sourceAuthority=phase==='final' && state.phase==='done' && item.status==='completed';
       const snapshot=JSON.stringify({status:item.status,comparison:current?.comparison});
-      if (state.snapshot!==undefined && !compatibleAction(state.action,current)) bad('Responses completed search does not match streamed item',mismatchDiagnostic(state.action,current));
+      if (state.snapshot!==undefined && !compatibleAction(state.action,current,sourceAuthority)) bad('Responses completed search does not match streamed item',mismatchDiagnostic(state.action,current));
       state.snapshot=snapshot; state.action=current;
     } else if (rank[item.status]===2) bad('Responses added search item must be in progress');
+    state.phase=phase;
   };
   const progress = event => {
     if (!enabled || !index(event.output_index) || !identity(event.item_id)) bad('Invalid Responses search event');
@@ -188,7 +197,9 @@ export function responsesSearch(provider, enabled, bad) {
   };
   const drain = () => {
     const blocks=[];
-    for (const [n,state] of calls) if (state.snapshot!==undefined && !emitted.has(n)) {
+    // hasSuccess deliberately remains true at done for streamed citations, but
+    // UI tool blocks wait for the final source snapshot and are emitted once.
+    for (const [n,state] of calls) if (state.phase==='final' && !emitted.has(n)) {
       emitted.add(n);
       // A failed call can have no query at all; an empty array explicitly means
       // unknown, never an invented query or a fabricated successful result.

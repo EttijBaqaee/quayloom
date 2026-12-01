@@ -65,6 +65,45 @@ const terminalItem = item => {
 };
 const toolOutput = item => fields(item, ['type', 'call_id', 'output']) && item.type === 'function_call_output' && identity(item.call_id) && string(item.output);
 const nonVisibleReasoning = item => item.type === 'reasoning' && item.status === 'completed' && Array.isArray(item.summary) && item.summary.length === 0 && (item.content == null || Array.isArray(item.content) && item.content.length === 0);
+// Local aliases are reversible identity projections, never upstream identities.
+// Streaming lifecycle proof is checked by the adapter; saved contexts must also
+// retain exact raw positions and independently satisfy this structural contract.
+const visibleCipherReasoning = item => item?.type === 'reasoning' && item.status === 'completed' && cipher(item.encrypted_content) && [...(item.summary ?? []), ...(item.content ?? [])].some(part => part.text.length > 0);
+const sameVisibleParts = (raw, canonical) => ['summary', 'content'].every(field => raw[field] === undefined || field === 'content' && raw[field] === null || Array.isArray(raw[field]) && raw[field].length === (canonical[field] ?? []).length && raw[field].every((part, index) => record(part) && part.type === canonical[field][index].type && part.text === canonical[field][index].text));
+const sameJson = (left, right) => {
+  if (left === right) return true;
+  if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((entry, index) => sameJson(entry, right[index]));
+  if (!record(left) || !record(right)) return false;
+  return Object.keys(left).length === Object.keys(right).length && Object.keys(left).every(key => Object.hasOwn(right, key) && sameJson(left[key], right[key]));
+};
+const reasoningAliases = round => {
+  const aliases = new Map();
+  if (round.item_id_aliases === undefined) return aliases;
+  if (!array(round.item_id_aliases, entry => fields(entry, ['output_index', 'original_id']) && count(entry.output_index) && identity(entry.original_id)) || round.item_id_aliases.length === 0 || !Array.isArray(round.raw_output) || round.raw_output.length !== round.output.length) return null;
+  const rawIds = new Set(round.raw_output.map(item => item?.id));
+  const canonicalIds = new Set(round.output.map(item => item.id));
+  if (canonicalIds.size !== round.output.length) return null;
+  const originals = new Set();
+  let previousIndex = -1;
+  for (const { output_index: index, original_id: originalId } of round.item_id_aliases) {
+    if (index <= previousIndex || index >= round.output.length || originals.has(originalId)) return null;
+    previousIndex = index;
+    const canonical = round.output[index], raw = round.raw_output[index];
+    if (canonical.type !== 'reasoning' || canonical.status !== 'completed' || !cipher(canonical.encrypted_content) || canonical.id === originalId || rawIds.has(canonical.id) || !record(raw) || raw.type !== 'reasoning' || raw.status !== 'completed' || raw.id !== originalId) return null;
+    const occurrences = round.raw_output.flatMap((item, position) => item?.id === originalId ? [position] : []);
+    if (occurrences.length !== 2 || occurrences[1] !== index) return null;
+    const priorIndex = occurrences[0], prior = round.output[priorIndex];
+    if (priorIndex >= index || prior.id !== originalId || !visibleCipherReasoning(prior) || round.raw_output[priorIndex]?.status !== 'completed') return null;
+    const searchWitness = round.output.some((item, position) => {
+      const rawSearch = round.raw_output[position];
+      return position > priorIndex && position < index && item.type === 'web_search_call' && item.status === 'completed' && record(rawSearch) && rawSearch.type === 'web_search_call' && rawSearch.status === 'completed' && sameJson(rawSearch.action, item.action);
+    });
+    if (!searchWitness) return null;
+    if (!sameVisibleParts(raw, canonical) || !sameVisibleParts(round.raw_output[priorIndex], prior)) return null;
+    aliases.set(index, originalId); originals.add(originalId);
+  }
+  return aliases;
+};
 const validate = value => {
   if (!fields(value, ['version', 'provider_id', 'model_id', 'rounds']) || value.version !== 1 || !provenance(value.provider_id) || !provenance(value.model_id) || !Array.isArray(value.rounds) || value.rounds.length < 1 || value.rounds.length > RESPONSES_CONTEXT_LIMITS.rounds) return false;
   // JSON serialization also rejects cycles/BigInt; all nested fields are checked
@@ -74,7 +113,9 @@ const validate = value => {
   const responses = new Set(), callIds = new Set();
   let calls = 0;
   return Array.from(value.rounds).every((round, roundIndex) => {
-    if (!fields(round, ['response_id', 'output', 'raw_output', 'tool_outputs']) || !identity(round.response_id) || responses.has(round.response_id) || !array(round.output, terminalItem)) return false;
+    if (!fields(round, ['response_id', 'output', 'raw_output', 'tool_outputs', 'item_id_aliases']) || !identity(round.response_id) || responses.has(round.response_id) || !array(round.output, terminalItem)) return false;
+    const aliases = reasoningAliases(round);
+    if (aliases === null) return false;
     responses.add(round.response_id);
     const seen = new Map(), functions = [];
     let searched = false;
@@ -92,8 +133,10 @@ const validate = value => {
       if (!Array.isArray(round.raw_output) || round.raw_output.length !== round.output.length || !jsonData(round.raw_output)) return false;
       for (let index = 0; index < round.output.length; index++) {
         const canonical = round.output[index], raw = round.raw_output[index];
-        if (!record(raw) || canonical.id !== raw.id || canonical.type !== raw.type || !ciphertext(raw)) return false;
+        if (!record(raw) || (aliases.get(index) ?? canonical.id) !== raw.id || canonical.type !== raw.type || !ciphertext(raw)) return false;
         if (raw.status != null && !(raw.type === 'web_search_call' ? ['completed', 'failed'].includes(raw.status) : raw.status === 'completed')) return false;
+        // Mapped rounds retain exact search evidence, not just their alias witness.
+        if (aliases.size && raw.type === 'web_search_call' && !sameJson(canonical.action, raw.action)) return false;
         // Missing/null terminal ciphertext is different from a conflicting
         // explicit terminal ciphertext. Only canonical output is ever replayed.
         if (canonical.encrypted_content != null && raw.encrypted_content != null && canonical.encrypted_content !== raw.encrypted_content) return false;
@@ -132,5 +175,8 @@ export function mergeResponsesContexts(previous, incoming) {
  * passive serialization, never tool execution, URL fetch, or ID normalization. */
 export function responsesContextInput(value) {
   if (!isResponsesContext(value)) throw new TypeError('Invalid Responses context');
-  return value.rounds.flatMap(round => [...round.output, ...(round.tool_outputs ?? [])]);
+  return value.rounds.flatMap(round => {
+    const aliases = new Map((round.item_id_aliases ?? []).map(entry => [entry.output_index, entry.original_id]));
+    return [...round.output.map((item, index) => aliases.has(index) ? { ...item, id: aliases.get(index) } : item), ...(round.tool_outputs ?? [])];
+  });
 }
