@@ -1,4 +1,4 @@
-# Quayloom · 0.3.11
+# Quayloom · 0.3.12
 
 [![简体中文](https://img.shields.io/badge/简体中文-当前页面-blue)](README.md) [![English](https://img.shields.io/badge/English-Readme-lightgrey)](README.en.md) ![License](https://img.shields.io/badge/license-AGPL--3.0--only-green) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933)
 
@@ -15,10 +15,21 @@ Quayloom 是一款可自部署的多供应商 AI 聊天工作台，基于官方 
 
 **快速导航**
 
-- **了解项目**：[更新说明](#release-0311) · [功能](#features) · [协议与供应商](#providers)
+- **了解项目**：[更新说明](#release-0312) · [功能](#features) · [协议与供应商](#providers)
 - **部署**：[Docker / 1Panel](#docker) · [源码启动](#development) · [详细部署说明](docs/DEPLOYMENT.md)
 - **使用**：[使用码说明](docs/ACCESS_CODES.md) · [会话与费用](#sessions) · [统计指标](#statistics) · [Android](#android)
 - **维护与条款**：[数据和备份](#backup) · [常见问题](#faq) · [许可与来源](#license) · [隐私说明](#privacy) · [免责声明](#disclaimer)
+
+<a id="release-0312"></a>
+
+## 0.3.12 更新说明
+
+- Grok 原生搜索使用专用传输与 **180 秒**响应头等待时限；普通请求仍为 **60 秒**，不扩大其他请求的等待策略。
+- 推理项继续采用严格封闭结构校验，按实际出现项（occurrence）关联别名与重放（alias replay）；空推理兼容不放宽身份、结构或内容校验。
+- 原生搜索来源按 `added → done → final` 生命周期确认权威来源；不将早期来源合并回填到后续权威结果，先完成校验再向界面展示。
+- 上下文与隐私隔离、有效终态用量校验、按请求与模型上限取较小值的工具多轮共享输出预算，以及**零自动重试**边界保持不变；既有 r14 验收使用 **4096 Token** 预算，不代表产品全局固定上限。
+- Web 与 GHCR 镜像发布 **0.3.12**，仅提供 `linux/amd64`；本次 GHCR `latest` 跟随 **0.3.12**，取代 0.3.11 发布时不移动 `latest` 的约定。部署示例仍固定版本标签。Android 保持 **0.2.2**。
+- 修复证据来自既有 r14 Debian 验证：**842 项 focused、1045 项 full、9 项 App acceptance**及真实 **slot3** 验收；它们不是本次 0.3.12 发版新跑的验证。本次版本发布不追加模型调用；既有 r14 验收独立于本次升级，不代表生产升级已经完成。
 
 <a id="release-0311"></a>
 
@@ -30,7 +41,7 @@ Quayloom 是一款可自部署的多供应商 AI 聊天工作台，基于官方 
 - 原生 OpenAI Responses 的 `web_search` 请求可设置 `allow_web_fetch: false`，只发送原生搜索，不附带 Quayloom 的 `web_fetch`。省略该字段仍可按需搜索和抓取。工具多轮共享原有输出上限，只有有效终态用量才能结算实际用量或开启下一轮。
 - 兼容 Grok 原生搜索中无实际推理内容的空推理项，其他响应校验保持不变；精简更新面板提示。
 - 管理员的 OpenAI 兼容模型可开启“文档（提取文字）”：在浏览器本地提取 TXT/Markdown/代码、CSV/JSON、DOCX/PPTX/XLSX 与有文本的 PDF，按所属身份和渠道保存后作为普通文本发送；图片与原生附件流程保持不变。
-- Android 保持 **0.2.2**。本次不更新 GHCR `latest`，它仍指向旧版 **0.3.10**；部署本版请使用固定标签 **0.3.11**。
+- Android 当时保持 **0.2.2**。在 0.3.11 发布时，GHCR `latest` 未移动，仍指向当时的 **0.3.10**，因此该版需固定标签 **0.3.11**；这项历史约定不适用于当前 0.3.12 发布。
 
 <a id="release-0310"></a>
 
@@ -121,13 +132,13 @@ pnpm start
 
 ### GHCR 预构建镜像
 
-固定镜像：`ghcr.io/ettijbaqaee/quayloom:0.3.11`，平台：`linux/amd64`。`latest` 保留旧版 **0.3.10**，不作为 0.3.11 的滚动标签。可在 1Panel 拉取镜像后按以下编排部署，或保存为独立编排文件：
+固定镜像：`ghcr.io/ettijbaqaee/quayloom:0.3.12`，仅支持平台 `linux/amd64`。本次 GHCR `latest` 跟随 **0.3.12**；为使部署可复现，以下示例仍使用固定版本标签。可在 1Panel 拉取镜像后按以下编排部署，或保存为独立编排文件：
 
 ```yaml
 name: quayloom
 services:
   quayloom:
-    image: ghcr.io/ettijbaqaee/quayloom:0.3.11
+    image: ghcr.io/ettijbaqaee/quayloom:0.3.12
     pull_policy: always
     init: true
     restart: unless-stopped
@@ -136,6 +147,7 @@ services:
     environment:
       HOST: "0.0.0.0"
       PORT: "${PORT:-9810}"
+      BASE_PATH: "${BASE_PATH:-/quayloom}"
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN in .env}"
       COOKIE_SECURE: "${COOKIE_SECURE:-true}"
       QUOTA_TIME_ZONE: "${QUOTA_TIME_ZONE:-Asia/Shanghai}"

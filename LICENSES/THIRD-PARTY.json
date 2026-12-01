@@ -1,6 +1,6 @@
 {
   "project": "quayloom",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "scope": "Retained 218-component installed production dependency inventory, including transitive required dependencies, available optional dependencies, available peers and declared type packages, plus verified browser document-parser additions pdfjs-dist 5.4.624, saxes 6.0.0 and xmlchars 2.2.0. All 221 listed versions match the current lockfile. Not a claim every component is emitted into the browser bundle; the new parser addition does not re-audit every optional Node-only branch, and optional PDF.js Node canvas packages are not used/copied by this browser build. Development-only roots are not traversed.",
   "lockfileSHA256": "7dd4baf5b05fb62b33ebfb735da19ad173482a75b94f22a62bda4412ed7e426a",
   "uninstalledOptionalPeers": [

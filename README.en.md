@@ -1,4 +1,4 @@
-# Quayloom · 0.3.11
+# Quayloom · 0.3.12
 
 [![简体中文](https://img.shields.io/badge/简体中文-Readme-lightgrey)](README.md) [![English](https://img.shields.io/badge/English-Current-blue)](README.en.md) ![License](https://img.shields.io/badge/license-AGPL--3.0--only-green) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933)
 
@@ -22,7 +22,18 @@ Quayloom is a self-hosted, multi-provider AI chat workspace built on the officia
 
 ## What's new
 
-Version **0.3.11** uses the runtime `BASE_PATH` for Web subpath deployments; the container defaults to `/quayloom` when the variable is unset or empty, and a different path can be set in Compose without rebuilding. Source links now open GitHub while matching source archives, the download API and licenses remain available. Independent Search/Fetch settings keep credentials encrypted on the server; GPT/Grok can use ordinary function tools backed by the selected search service, while native search remains an explicit adapter choice. Output reservations use the smaller request/model limit and tool rounds share the output budget. Native Grok search accepts empty reasoning items with no actual reasoning content while retaining other response checks. Update-panel copy is shorter. Administrators can enable browser-local text extraction for OpenAI-compatible document attachments, covering text/code, CSV/JSON, DOCX/PPTX/XLSX and text-bearing PDFs while preserving image/native file routes. Android remains **0.2.2**. GHCR `latest` stays on **0.3.10** and is not a rolling alias for this release; use **0.3.11** explicitly.
+### 0.3.12
+
+- Grok native search uses a dedicated transport with a **180-second response-header timeout**; ordinary requests retain **60 seconds**.
+- Reasoning items retain strict closed-shape validation, with occurrence-scoped alias replay. Empty-reasoning compatibility does not relax identity, structure or content checks.
+- Native-search sources follow `added → done → final` authority: earlier sources are not merged or backfilled into later authoritative results, and validation happens before UI exposure.
+- Context and privacy isolation, validated terminal usage, the output budget shared across tool rounds as the smaller of the request and model limits, and **zero automatic retries** remain unchanged. Prior r14 acceptance used a **4096-token** budget; this is not a product-wide fixed limit.
+- Web and GHCR images are **0.3.12**, for `linux/amd64` only. GHCR `latest` follows **0.3.12** for this release, superseding the no-`latest`-move policy used for 0.3.11. Deployment examples remain pinned. Android stays at **0.2.2**.
+- Existing r14 Debian evidence comprises **842 focused checks, 1045 full checks, 9 App acceptance checks** and real **slot3** acceptance. These are prior fix-validation results, not newly run 0.3.12 release tests. This version release adds no model calls; the prior r14 acceptance is independent of this upgrade and does not establish that a production upgrade has completed.
+
+### 0.3.11 history
+
+Version **0.3.11** uses the runtime `BASE_PATH` for Web subpath deployments; the container defaults to `/quayloom` when the variable is unset or empty, and a different path can be set in Compose without rebuilding. Source links now open GitHub while matching source archives, the download API and licenses remain available. Independent Search/Fetch settings keep credentials encrypted on the server; GPT/Grok can use ordinary function tools backed by the selected search service, while native search remains an explicit adapter choice. Output reservations use the smaller request/model limit and tool rounds share the output budget. Native Grok search accepts empty reasoning items with no actual reasoning content while retaining other response checks. Update-panel copy is shorter. Administrators can enable browser-local text extraction for OpenAI-compatible document attachments, covering text/code, CSV/JSON, DOCX/PPTX/XLSX and text-bearing PDFs while preserving image/native file routes. Android remained **0.2.2**. At the time of the 0.3.11 release, GHCR `latest` was left on **0.3.10**, so that release required the explicit **0.3.11** tag. This historical policy does not apply to the current 0.3.12 release.
 
 For native OpenAI Responses search only, set `allow_web_fetch: false` on the `web_search` tool request to omit Quayloom's companion `web_fetch`. Omitting the flag keeps the combined search/fetch behavior. Only validated completion-event usage can settle actual token usage or authorize another tool round; the shared output cap is unchanged.
 
@@ -54,7 +65,7 @@ Access codes currently allow **text and reasoning only**, not search, file or vo
 
 ### Prebuilt GHCR image
 
-Pinned image: `ghcr.io/ettijbaqaee/quayloom:0.3.11`; platform: `linux/amd64`. `latest` remains on the older **0.3.10** image, not a rolling alias for 0.3.11.
+Pinned image: `ghcr.io/ettijbaqaee/quayloom:0.3.12`; platform: `linux/amd64` only. GHCR `latest` follows **0.3.12** for this release; use the pinned tag for reproducible deployments.
 
 This is the complete composition, identical to [compose.ghcr.yaml](compose.ghcr.yaml). Import it into 1Panel or use the repository file:
 
@@ -62,7 +73,7 @@ This is the complete composition, identical to [compose.ghcr.yaml](compose.ghcr.
 name: quayloom
 services:
   quayloom:
-    image: ghcr.io/ettijbaqaee/quayloom:0.3.11
+    image: ghcr.io/ettijbaqaee/quayloom:0.3.12
     pull_policy: always
     init: true
     restart: unless-stopped
@@ -71,6 +82,7 @@ services:
     environment:
       HOST: "0.0.0.0"
       PORT: "${PORT:-9810}"
+      BASE_PATH: "${BASE_PATH:-/quayloom}"
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN in .env}"
       COOKIE_SECURE: "${COOKIE_SECURE:-true}"
       QUOTA_TIME_ZONE: "${QUOTA_TIME_ZONE:-Asia/Shanghai}"
