@@ -1,5 +1,8 @@
 # Quayloom · 0.3.12
 
+> [!IMPORTANT]
+> **Development of Quayloom has ended.** Several other tools already serve the same purpose, so we’ve decided not to reinvent the wheel.
+
 [![简体中文](https://img.shields.io/badge/简体中文-Readme-lightgrey)](README.md) [![English](https://img.shields.io/badge/English-Current-blue)](README.en.md) ![License](https://img.shields.io/badge/license-AGPL--3.0--only-green) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933)
 
 **Keep your AI conversations and generation jobs on your own server.**

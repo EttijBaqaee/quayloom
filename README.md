@@ -1,5 +1,8 @@
 # Quayloom · 0.3.12
 
+> [!IMPORTANT]
+> 市面上已有多款用途相同的工具，为避免重复造轮子，**Quayloom 已停止开发。**
+
 [![简体中文](https://img.shields.io/badge/简体中文-当前页面-blue)](README.md) [![English](https://img.shields.io/badge/English-Readme-lightgrey)](README.en.md) ![License](https://img.shields.io/badge/license-AGPL--3.0--only-green) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933)
 
 **把 AI 对话和生成任务留在自己的服务器上。**
